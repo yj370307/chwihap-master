@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>취합마스터 · 부서 엑셀 취합 분석 도구</title>
+<!-- SheetJS (엑셀 읽기/쓰기 라이브러리) -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<!-- ExcelJS (서식·디자인을 유지하며 값 채우기) -->
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<style>
+  :root{
+    --bg:#f1f5f9; --card:#ffffff; --ink:#0f172a; --muted:#64748b;
+    --line:#e2e8f0; --brand:#2563eb; --brand-d:#1d4ed8; --brand-soft:#eff6ff;
+    --ok:#16a34a; --warn:#d97706; --danger:#dc2626; --chip:#f1f5f9;
+    --shadow:0 1px 2px rgba(15,23,42,.06),0 8px 24px rgba(15,23,42,.06);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    background:var(--bg); color:var(--ink); font-size:14px; line-height:1.5;
+  }
+  .wrap{max-width:1200px;margin:0 auto;padding:20px 18px 60px}
+  /* ---- Header ---- */
+  header.top{display:flex;align-items:center;gap:14px;margin-bottom:18px;flex-wrap:wrap}
+  .logo{width:46px;height:46px;border-radius:12px;background:linear-gradient(135deg,#2563eb,#7c3aed);
+        display:flex;align-items:center;justify-content:center;font-size:24px;box-shadow:var(--shadow)}
+  .titleblock h1{margin:0;font-size:20px;letter-spacing:-.3px}
+  .titleblock p{margin:2px 0 0;color:var(--muted);font-size:12.5px}
+  .badge{margin-left:auto;font-size:11.5px;color:var(--muted);background:var(--card);
+         border:1px solid var(--line);padding:6px 10px;border-radius:999px}
+  /* ---- Tabs ---- */
+  .tabs{display:flex;gap:6px;background:var(--card);padding:6px;border-radius:14px;
+        border:1px solid var(--line);box-shadow:var(--shadow);margin-bottom:18px;flex-wrap:wrap}
+  .tab{border:0;background:transparent;color:var(--muted);font-weight:600;font-size:13.5px;
+       padding:9px 16px;border-radius:10px;cursor:pointer;display:flex;align-items:center;gap:7px}
+  .tab .n{display:inline-flex;min-width:18px;height:18px;align-items:center;justify-content:center;
+          font-size:11px;background:var(--chip);color:var(--muted);border-radius:999px;padding:0 5px}
+  .tab.active{background:var(--brand);color:#fff}
+  .tab.active .n{background:rgba(255,255,255,.25);color:#fff}
+  .tab:disabled{opacity:.45;cursor:not-allowed}
+  /* ---- Cards ---- */
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;
+        box-shadow:var(--shadow);padding:20px;margin-bottom:16px}
+  .card h2{margin:0 0 4px;font-size:16px}
+  .card .sub{color:var(--muted);font-size:12.5px;margin-bottom:16px}
+  .panel{display:none}
+  .panel.active{display:block}
+  /* ---- Dropzone ---- */
+  .drop{border:2px dashed #cbd5e1;border-radius:16px;padding:34px 20px;text-align:center;
+        background:var(--brand-soft);transition:.15s;cursor:pointer}
+  .drop.hover{border-color:var(--brand);background:#dbeafe;transform:translateY(-1px)}
+  .drop .big{font-size:30px}
+  .drop strong{color:var(--brand-d)}
+  .drop .hint{color:var(--muted);font-size:12.5px;margin-top:6px}
+  /* ---- Buttons ---- */
+  .btn{border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:600;
+       padding:9px 14px;border-radius:10px;cursor:pointer;font-size:13px;display:inline-flex;
+       align-items:center;gap:6px;transition:.12s}
+  .btn:hover{border-color:#cbd5e1;background:#f8fafc}
+  .btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+  .btn.primary:hover{background:var(--brand-d)}
+  .btn.ghost{background:transparent;border-color:transparent;color:var(--muted)}
+  .btn.sm{padding:6px 10px;font-size:12px}
+  .btn.danger{color:var(--danger);border-color:#fecaca;background:#fef2f2}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .spacer{flex:1}
+  /* ---- File list ---- */
+  .filelist{margin-top:16px;display:flex;flex-direction:column;gap:10px}
+  .fileitem{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:#fff}
+  .fileitem .fhead{display:flex;align-items:center;gap:10px}
+  .fileitem .fname{font-weight:700;font-size:13.5px}
+  .fileitem .fmeta{color:var(--muted);font-size:12px}
+  .sheetrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 0;border-top:1px dashed var(--line);margin-top:8px}
+  .sheetrow:first-of-type{border-top:0;margin-top:6px}
+  .pill{background:var(--chip);border:1px solid var(--line);border-radius:999px;padding:3px 9px;font-size:11.5px;color:var(--muted)}
+  .pill.cols{background:var(--brand-soft);border-color:#bfdbfe;color:var(--brand-d)}
+  .switch{position:relative;display:inline-flex;align-items:center;gap:7px;cursor:pointer;font-size:12.5px;color:var(--muted)}
+  .switch input{appearance:none;width:34px;height:20px;background:#cbd5e1;border-radius:999px;position:relative;cursor:pointer;transition:.15s}
+  .switch input:checked{background:var(--brand)}
+  .switch input::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;background:#fff;border-radius:50%;transition:.15s}
+  .switch input:checked::after{left:16px}
+  label.fld{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+  select,input[type=text],input[type=number]{font-family:inherit;font-size:13px;padding:7px 9px;border:1px solid var(--line);
+        border-radius:9px;background:#fff;color:var(--ink);outline:none}
+  select:focus,input:focus{border-color:var(--brand)}
+  /* ---- Table ---- */
+  .tablewrap{overflow:auto;border:1px solid var(--line);border-radius:12px;max-height:540px}
+  table{border-collapse:collapse;width:100%;font-size:12.5px;white-space:nowrap}
+  thead th{position:sticky;top:0;background:#f8fafc;border-bottom:2px solid var(--line);
+           padding:9px 11px;text-align:left;font-weight:700;z-index:2}
+  thead th .meta{display:block;font-weight:500;color:var(--muted);font-size:10.5px}
+  tbody td{padding:8px 11px;border-bottom:1px solid var(--line)}
+  tbody tr:nth-child(even){background:#fafbff}
+  tbody tr:hover{background:#eff6ff}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+  .srccell{color:var(--muted);font-size:11px}
+  /* ---- 서식 미리보기 그리드 ---- */
+  #tplPreview td,#tplPreview th{border:1px solid var(--line);padding:6px 9px;text-align:left}
+  #tplPreview .addr{background:#f1f5f9;color:var(--muted);font-weight:700;text-align:center;position:sticky;z-index:1}
+  #tplPreview thead th.addr{top:0;z-index:3}
+  #tplPreview td.addr{left:0}
+  #tplPreview td.tgt{background:#dbeafe;outline:2px solid var(--brand);outline-offset:-2px;font-weight:700;color:var(--brand-d)}
+  .maprow{display:flex;gap:6px;align-items:center;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:10px;padding:7px 8px}
+  .maprow .eq{color:var(--muted);font-weight:700}
+  .maprow .res{min-width:90px;text-align:right;font-weight:800;color:var(--brand-d);font-variant-numeric:tabular-nums}
+  .maprow input.cell{width:64px;text-transform:uppercase}
+  /* ---- Stat / KPI ---- */
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:6px}
+  .kpi{border:1px solid var(--line);border-radius:12px;padding:14px;background:linear-gradient(180deg,#fff,#fafbff)}
+  .kpi .v{font-size:22px;font-weight:800;letter-spacing:-.5px}
+  .kpi .l{color:var(--muted);font-size:12px;margin-top:2px}
+  /* ---- Filters ---- */
+  .filterbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+  .frow{display:flex;gap:6px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:10px;padding:5px 6px}
+  /* ---- Builder ---- */
+  .builder{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:16px}
+  .bcol{border:1px solid var(--line);border-radius:12px;padding:12px;background:#fafbff}
+  .bcol h4{margin:0 0 8px;font-size:12.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+  .checklist{max-height:170px;overflow:auto;display:flex;flex-direction:column;gap:4px}
+  .checklist label{display:flex;align-items:center;gap:7px;font-size:12.5px;padding:3px 4px;border-radius:6px;cursor:pointer}
+  .checklist label:hover{background:#eef2ff}
+  .empty{text-align:center;color:var(--muted);padding:40px 10px}
+  .empty .big{font-size:34px;opacity:.5}
+  /* ---- Toast ---- */
+  #toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);opacity:0;
+         background:#0f172a;color:#fff;padding:11px 18px;border-radius:10px;font-size:13px;font-weight:600;
+         box-shadow:0 10px 30px rgba(0,0,0,.25);transition:.25s;z-index:99;pointer-events:none;max-width:90vw}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .note{background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:10px;padding:10px 12px;font-size:12.5px;margin-top:10px}
+  .cap{color:var(--muted);font-size:12px;margin-top:10px}
+  code.k{background:var(--chip);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:12px}
+  .libwarn{display:none;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:12px 14px;border-radius:10px;margin-bottom:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div class="logo">📊</div>
+    <div class="titleblock">
+      <h1>취합마스터 <span style="font-weight:400;color:var(--muted);font-size:13px">ChwihapMaster</span></h1>
+      <p>여러 부서 엑셀을 한 번에 취합하고, 원하는 데이터만 골라 피벗·함수까지 — 올인원 엑셀 취합 분석 도구</p>
+    </div>
+    <span class="badge">🔒 100% 내 PC에서만 처리 · 서버 전송 없음</span>
+  </header>
+
+  <div id="libwarn" class="libwarn">
+    ⚠️ 엑셀 처리 라이브러리(SheetJS)를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 새로고침 해주세요.
+  </div>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="upload">① 업로드 &amp; 인식 <span class="n" id="cntFiles">0</span></button>
+    <button class="tab" data-tab="merge" id="tabMerge" disabled>② 취합 데이터 <span class="n" id="cntRows">0</span></button>
+    <button class="tab" data-tab="pivot" id="tabPivot" disabled>③ 피벗 &amp; 분석</button>
+    <button class="tab" data-tab="fill" id="tabFill" disabled>④ 서식 채우기</button>
+  </nav>
+
+  <!-- ================= ① 업로드 ================= -->
+  <section class="panel active" id="panel-upload">
+    <div class="card">
+      <h2>① 엑셀 업로드 &amp; 자동 인식</h2>
+      <div class="sub">여러 부서에서 받은 엑셀(.xlsx, .xls)·CSV 파일을 한꺼번에 끌어다 놓으면, 시트별 컬럼과 셀을 자동으로 인식합니다.</div>
+      <div class="drop" id="drop">
+        <div class="big">📥</div>
+        <div>여기로 엑셀 파일을 <strong>끌어다 놓거나</strong> 클릭해서 선택하세요</div>
+        <div class="hint">.xlsx · .xls · .csv · 여러 개 동시 선택 가능</div>
+        <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" multiple style="display:none" />
+      </div>
+      <div class="row" style="margin-top:14px">
+        <button class="btn sm" id="btnSample">✨ 샘플 데이터로 먼저 체험하기</button>
+        <button class="btn sm danger" id="btnClear">전체 초기화</button>
+        <div class="spacer"></div>
+        <button class="btn primary" id="btnBuild" disabled>취합하기 →</button>
+      </div>
+      <div class="filelist" id="fileList"></div>
+      <div class="note" id="emptyNote">아직 업로드된 파일이 없습니다. 위 영역에 엑셀을 올려보세요. 처음이라면 <b>‘샘플 데이터로 먼저 체험하기’</b>를 눌러보세요.</div>
+    </div>
+  </section>
+
+  <!-- ================= ② 취합 데이터 ================= -->
+  <section class="panel" id="panel-merge">
+    <div class="card">
+      <h2>② 취합된 통합 데이터</h2>
+      <div class="sub">선택된 모든 시트를 컬럼 기준으로 하나로 합쳤습니다. 같은 이름의 컬럼은 자동으로 묶입니다.</div>
+      <div class="kpis" id="mergeKpis"></div>
+
+      <!-- 필터 -->
+      <div style="margin-top:14px">
+        <div class="row" style="margin-bottom:8px">
+          <strong style="font-size:13px">🔎 데이터 추출(필터)</strong>
+          <span class="cap" style="margin:0">조건을 추가해 원하는 행만 골라냅니다 (모두 만족 AND)</span>
+          <div class="spacer"></div>
+          <button class="btn sm" id="btnAddFilter">+ 조건 추가</button>
+        </div>
+        <div class="filterbar" id="filterBar"></div>
+      </div>
+
+      <div class="row" style="margin:8px 0 12px">
+        <input type="text" id="searchBox" placeholder="🔍 전체 검색 (모든 칸에서 찾기)" style="min-width:240px" />
+        <button class="btn sm" id="btnCols">⚙ 컬럼 표시</button>
+        <div class="spacer"></div>
+        <button class="btn sm" id="btnExportMerge">⬇ 취합본 엑셀 저장</button>
+        <button class="btn sm" id="btnExportCsv">⬇ CSV 저장</button>
+      </div>
+
+      <div id="colToggle" style="display:none;border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px;background:#fafbff"></div>
+
+      <div class="tablewrap"><table id="mergeTable"></table></div>
+      <div class="row" style="margin-top:10px">
+        <span class="cap" id="pageInfo" style="margin:0"></span>
+        <div class="spacer"></div>
+        <button class="btn sm" id="prevPage">← 이전</button>
+        <button class="btn sm" id="nextPage">다음 →</button>
+      </div>
+
+      <div class="cap" style="margin-top:14px">💡 직접 디자인한 엑셀 양식에 합계·평균 값을 채워 넣으려면 상단 <b>④ 서식 채우기</b> 탭을 이용하세요.</div>
+    </div>
+  </section>
+
+  <!-- ================= ③ 피벗 & 분석 ================= -->
+  <section class="panel" id="panel-pivot">
+    <!-- 컬럼 요약 통계 -->
+    <div class="card">
+      <h2>③-A 컬럼별 요약 통계 (함수 자동 적용)</h2>
+      <div class="sub">각 컬럼을 자동으로 숫자/텍스트/날짜로 판별해 합계·평균·최대·최소·고유값 등을 계산합니다. (현재 필터 반영)</div>
+      <div class="tablewrap" style="max-height:360px"><table id="statTable"></table></div>
+    </div>
+
+    <!-- 계산 컬럼 -->
+    <div class="card">
+      <h2>③-B 계산 컬럼 추가 (수식 적용)</h2>
+      <div class="sub">대괄호로 컬럼을 참조해 새 컬럼을 만듭니다. 예: <code class="k">[단가] * [수량]</code>, <code class="k">[매출] * 0.1</code>, <code class="k">Math.round([금액]/1000)</code></div>
+      <div class="row">
+        <input type="text" id="calcName" placeholder="새 컬럼 이름 (예: 공급가액)" style="min-width:180px" />
+        <input type="text" id="calcExpr" placeholder="수식 (예: [단가] * [수량])" style="flex:1;min-width:240px" />
+        <button class="btn primary sm" id="btnCalc">＋ 컬럼 만들기</button>
+      </div>
+      <div class="cap">※ 숫자 연산만 지원합니다. 빈 칸은 0으로 계산됩니다.</div>
+    </div>
+
+    <!-- 피벗 -->
+    <div class="card">
+      <h2>③-C 피벗 테이블 만들기</h2>
+      <div class="sub">행으로 묶고, 여러 값을 집계해 요약합니다. 표의 컬럼 머리글에는 <b>선택한 값의 컬럼명</b>이 표시됩니다. (현재 필터 반영)</div>
+      <div class="builder">
+        <div class="bcol">
+          <h4>행 (그룹 기준 · 여러 개)</h4>
+          <div class="checklist" id="pvRows"></div>
+        </div>
+        <div class="bcol">
+          <h4>값 (여러 개 선택 → 각각 컬럼이 됨)</h4>
+          <div class="checklist" id="pvVal"></div>
+        </div>
+        <div class="bcol">
+          <h4>집계 방식</h4>
+          <select id="pvAgg" style="width:100%;margin-bottom:12px">
+            <option value="sum">합계 (Sum)</option>
+            <option value="count">개수 (Count)</option>
+            <option value="avg">평균 (Average)</option>
+            <option value="max">최대 (Max)</option>
+            <option value="min">최소 (Min)</option>
+            <option value="nunique">고유 개수 (Distinct)</option>
+          </select>
+          <h4>표시 단위</h4>
+          <select id="pvUnit" style="width:100%">
+            <option value="1">원 (그대로)</option>
+            <option value="1000">천원 (÷ 1,000)</option>
+            <option value="1000000">백만원 (÷ 1,000,000)</option>
+          </select>
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn primary sm" id="btnPivot">피벗 생성</button>
+        <button class="btn sm" id="btnExportPivot" disabled>⬇ 피벗 결과 저장</button>
+        <span class="cap" id="pivotHint" style="margin:0">행·값을 각각 1개 이상 선택하고 ‘피벗 생성’을 누르세요.</span>
+      </div>
+      <div class="tablewrap" style="margin-top:14px;max-height:460px"><table id="pivotTable"></table></div>
+    </div>
+  </section>
+
+  <!-- ================= ④ 서식 채우기 ================= -->
+  <section class="panel" id="panel-fill">
+    <div class="card">
+      <h2>④ 내 서식에 값 채우기 <span style="font-weight:400;color:var(--muted);font-size:13px">— 디자인 그대로 유지</span></h2>
+      <div class="sub">직접 디자인한 엑셀 양식(.xlsx)을 올리고, 원하는 셀에 취합 데이터의 <b>합계·평균·개수</b> 등을 채워 다운로드합니다. 서식의 색상·글꼴·테두리·병합 등 <b>디자인이 그대로 보존</b>됩니다. (② 필터 반영)</div>
+      <div class="drop" id="tplDrop" style="padding:24px">
+        <div class="big">📄</div>
+        <div>여기로 <strong>서식 파일(.xlsx)</strong> 을 끌어다 놓거나 클릭해서 선택하세요</div>
+        <div class="hint">디자인이 적용된 엑셀 양식 1개 · .xlsx</div>
+        <input type="file" id="tplInput" accept=".xlsx" style="display:none" />
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn sm" id="btnSampleTpl">✨ 샘플 서식 받기 (체험용)</button>
+        <span class="cap" style="margin:0">디자인이 적용된 예시 양식을 내려받아 위에 다시 올려보세요.</span>
+      </div>
+      <div id="tplStatus" class="cap" style="margin-top:10px"></div>
+      <div class="note" id="fillNeedMerge" style="display:none">먼저 <b>① 업로드 → ② 취합하기</b>를 완료해야 채울 값(합계·평균 등)을 계산할 수 있습니다.</div>
+    </div>
+
+    <div class="card" id="tplMapCard" style="display:none">
+      <h2>채울 값 지정</h2>
+      <div class="sub">‘어느 셀에 / 어떤 값을’ 넣을지 추가하세요. 셀 주소(A1, C5 …)는 아래 미리보기에서 확인할 수 있습니다.</div>
+      <div class="row" style="margin-bottom:10px">
+        <label class="fld" style="color:var(--ink)">미리보기 시트 <select id="tplSheetSel"></select></label>
+        <div class="spacer"></div>
+        <button class="btn sm" id="btnAddMap">+ 채울 값 추가</button>
+      </div>
+      <div id="mapList" style="display:flex;flex-direction:column;gap:8px"></div>
+      <div class="cap" style="margin:12px 0 6px">📋 서식 미리보기 <span id="previewMeta"></span> · <span style="color:var(--brand-d)">파란색 칸</span>이 값이 채워질 위치입니다.</div>
+      <div class="tablewrap" style="max-height:360px"><table id="tplPreview"></table></div>
+      <div class="row" style="margin-top:14px">
+        <button class="btn primary" id="btnFillDownload">⬇ 서식에 값 채워 다운로드</button>
+        <span class="cap" id="fillHint" style="margin:0"></span>
+      </div>
+    </div>
+  </section>
+
+  <p class="cap" style="text-align:center">취합마스터 v1.0 · 모든 처리는 브라우저 안에서만 이뤄지며 파일은 외부로 전송되지 않습니다.</p>
+</div>
+
+<div id="toast"></div>
+
+<script>
+/* ============================================================
+   취합마스터 — 핵심 로직
+   ============================================================ */
+const $ = (s,el=document)=>el.querySelector(s);
+const $$ = (s,el=document)=>[...el.querySelectorAll(s)];
+const state = { files:[], merged:{columns:[], rows:[]}, filters:[], hiddenCols:new Set(), page:0, pageSize:100, pivotResult:null, template:null, maps:[] };
+let uid = 0;
+
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2200); }
+if(typeof XLSX==='undefined' || typeof ExcelJS==='undefined'){ $('#libwarn').style.display='block'; }
+
+/* ---------- 숫자/타입 유틸 ---------- */
+function toNum(v){
+  if(v===null||v===undefined||v==='') return NaN;
+  if(typeof v==='number') return v;
+  if(v instanceof Date) return v.getTime();
+  const s=String(v).replace(/[, ₩$%]/g,'').trim();
+  if(s===''||isNaN(s)) return NaN;
+  return Number(s);
+}
+function isNumeric(v){ return isFinite(toNum(v)); }
+function fmt(v){
+  if(v===null||v===undefined||v==='') return '';
+  if(typeof v==='number'){ return Number.isInteger(v)? v.toLocaleString('ko-KR') : v.toLocaleString('ko-KR',{maximumFractionDigits:2}); }
+  if(v instanceof Date) return v.toLocaleDateString('ko-KR');
+  return String(v);
+}
+
+/* ---------- 파일 읽기 ---------- */
+function readFile(file){
+  return new Promise((res,rej)=>{
+    const r=new FileReader();
+    r.onload=e=>{
+      try{
+        const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array',cellDates:true});
+        const sheets=wb.SheetNames.map(name=>{
+          const ws=wb.Sheets[name];
+          const aoa=XLSX.utils.sheet_to_json(ws,{header:1,defval:null,raw:true,blankrows:false});
+          return { name, aoa, ws, headerRow:autoHeader(aoa), included:true };
+        }).filter(s=>s.aoa.length>0);
+        res({ id:'f'+(uid++), name:file.name, sheets });
+      }catch(err){ rej(err); }
+    };
+    r.onerror=rej; r.readAsArrayBuffer(file);
+  });
+}
+// 제목행을 건너뛰고 진짜 헤더 행을 추정 (앞 10행 중 비어있지 않은 칸이 가장 많은 행)
+function autoHeader(aoa){
+  let best=0,bestScore=-1, limit=Math.min(10,aoa.length);
+  for(let i=0;i<limit;i++){
+    const row=aoa[i]||[]; const filled=row.filter(c=>c!==null&&c!==undefined&&String(c).trim()!=='').length;
+    const texty=row.filter(c=>typeof c==='string'&&String(c).trim()!=='').length;
+    const score=filled + texty*0.5;
+    if(score>bestScore){bestScore=score;best=i;}
+  }
+  return best;
+}
+
+/* ---------- 파일 목록 렌더 ---------- */
+function renderFiles(){
+  const wrap=$('#fileList'); wrap.innerHTML='';
+  $('#cntFiles').textContent=state.files.length;
+  $('#emptyNote').style.display=state.files.length?'none':'block';
+  let totalSheets=0;
+  state.files.forEach(f=>{
+    const div=document.createElement('div'); div.className='fileitem';
+    let html=`<div class="fhead"><span>📄</span><span class="fname">${esc(f.name)}</span>
+      <span class="fmeta">시트 ${f.sheets.length}개</span><div class="spacer"></div>
+      <button class="btn ghost sm" data-del="${f.id}">✕ 제거</button></div>`;
+    f.sheets.forEach((sh,si)=>{
+      totalSheets++;
+      const cols=headerOf(sh);
+      const dataRows=Math.max(0, sh.aoa.length-(sh.headerRow+1));
+      const opts=sh.aoa.map((_,i)=>`<option value="${i}" ${i===sh.headerRow?'selected':''}>${i+1}행</option>`).join('');
+      html+=`<div class="sheetrow">
+        <label class="switch"><input type="checkbox" data-inc="${f.id}:${si}" ${sh.included?'checked':''}><b style="color:var(--ink)">${esc(sh.name)}</b></label>
+        <span class="pill">데이터 ${dataRows.toLocaleString()}행</span>
+        <span class="pill cols">컬럼 ${cols.length}개</span>
+        <label class="fld">헤더행 <select data-hdr="${f.id}:${si}">${opts}</select></label>
+        <span class="fmeta" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${cols.slice(0,8).map(esc).join(' · ')}${cols.length>8?' …':''}</span>
+      </div>`;
+    });
+    div.innerHTML=html; wrap.appendChild(div);
+  });
+  $('#btnBuild').disabled = totalSheets===0;
+}
+function headerOf(sh){
+  const raw=sh.aoa[sh.headerRow]||[];
+  const seen={};
+  return raw.map((c,i)=>{
+    let name=(c===null||c===undefined||String(c).trim()==='')?('열'+(i+1)):String(c).trim();
+    if(seen[name]!==undefined){ seen[name]++; name=name+' ('+seen[name]+')'; } else seen[name]=0;
+    return name;
+  });
+}
+function esc(s){ return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+/* ---------- 취합 ---------- */
+function buildMerged(){
+  const cols=[]; const colSet=new Map(); const rows=[];
+  state.files.forEach(f=>f.sheets.forEach(sh=>{
+    if(!sh.included) return;
+    const header=headerOf(sh);
+    header.forEach(h=>{ const k=h.replace(/\s+/g,' ').trim(); if(!colSet.has(k)){ colSet.set(k,h); cols.push(h);} });
+    for(let r=sh.headerRow+1;r<sh.aoa.length;r++){
+      const row=sh.aoa[r]||[];
+      if(row.every(c=>c===null||c===undefined||String(c).trim()==='')) continue; // 빈 행 skip
+      const obj={ '출처파일':f.name, '시트':sh.name };
+      header.forEach((h,ci)=>{ obj[h]=row[ci]!==undefined?row[ci]:null; });
+      rows.push(obj);
+    }
+  }));
+  state.merged={ columns:['출처파일','시트',...cols], rows };
+  state.filters=[]; state.hiddenCols=new Set(); state.page=0;
+  $('#cntRows').textContent=rows.length.toLocaleString();
+  $('#tabMerge').disabled=false; $('#tabPivot').disabled=false; $('#tabFill').disabled=false;
+  $('#fillNeedMerge').style.display='none';
+  if(state.template) renderMaps(); // 이미 서식이 올라가 있으면 결과값 갱신
+}
+
+/* ---------- 필터 적용 ---------- */
+function getRows(){
+  let rows=state.merged.rows;
+  // 조건 필터
+  state.filters.forEach(f=>{
+    if(!f.col) return;
+    rows=rows.filter(row=>{
+      const cell=row[f.col]; const s=(cell===null||cell===undefined)?'':String(cell);
+      const v=f.val||''; const nC=toNum(cell), nV=toNum(v);
+      switch(f.op){
+        case 'contains': return s.toLowerCase().includes(v.toLowerCase());
+        case 'eq': return s.toLowerCase()===v.toLowerCase();
+        case 'neq': return s.toLowerCase()!==v.toLowerCase();
+        case 'gt': return isFinite(nC)&&isFinite(nV)&&nC>nV;
+        case 'gte': return isFinite(nC)&&isFinite(nV)&&nC>=nV;
+        case 'lt': return isFinite(nC)&&isFinite(nV)&&nC<nV;
+        case 'lte': return isFinite(nC)&&isFinite(nV)&&nC<=nV;
+        case 'empty': return s.trim()==='';
+        case 'notempty': return s.trim()!=='';
+        default: return true;
+      }
+    });
+  });
+  // 전체 검색
+  const q=$('#searchBox').value.trim().toLowerCase();
+  if(q) rows=rows.filter(row=>state.merged.columns.some(c=>String(row[c]??'').toLowerCase().includes(q)));
+  return rows;
+}
+
+/* ---------- 취합 테이블 렌더 ---------- */
+function renderMerge(){
+  const cols=state.merged.columns.filter(c=>!state.hiddenCols.has(c));
+  const rows=getRows();
+  // KPI
+  const numCols=state.merged.columns.filter(c=>c!=='출처파일'&&c!=='시트'&&columnIsNumeric(c));
+  $('#mergeKpis').innerHTML=`
+    <div class="kpi"><div class="v">${rows.length.toLocaleString()}</div><div class="l">취합 행 수 (필터 후)</div></div>
+    <div class="kpi"><div class="v">${(state.merged.columns.length-2)}</div><div class="l">컬럼 수</div></div>
+    <div class="kpi"><div class="v">${new Set(rows.map(r=>r['출처파일'])).size}</div><div class="l">취합 파일 수</div></div>
+    <div class="kpi"><div class="v">${numCols.length}</div><div class="l">숫자형 컬럼</div></div>`;
+  // 페이지
+  const totalPages=Math.max(1,Math.ceil(rows.length/state.pageSize));
+  if(state.page>=totalPages) state.page=totalPages-1;
+  const start=state.page*state.pageSize; const slice=rows.slice(start,start+state.pageSize);
+  const t=$('#mergeTable');
+  let h='<thead><tr>'+cols.map(c=>`<th class="${columnIsNumeric(c)?'num':''}">${esc(c)}</th>`).join('')+'</tr></thead><tbody>';
+  if(slice.length===0){ h+=`<tr><td colspan="${cols.length}" style="text-align:center;color:var(--muted);padding:30px">조건에 맞는 데이터가 없습니다.</td></tr>`; }
+  slice.forEach(row=>{
+    h+='<tr>'+cols.map(c=>{
+      const isMeta=(c==='출처파일'||c==='시트');
+      const num=columnIsNumeric(c);
+      return `<td class="${num?'num':''} ${isMeta?'srccell':''}">${esc(fmt(row[c]))}</td>`;
+    }).join('')+'</tr>';
+  });
+  h+='</tbody>'; t.innerHTML=h;
+  $('#pageInfo').textContent=`${rows.length.toLocaleString()}행 중 ${rows.length?(start+1).toLocaleString():0}–${Math.min(start+state.pageSize,rows.length).toLocaleString()} 표시 · ${state.page+1}/${totalPages} 페이지`;
+  $('#prevPage').disabled=state.page<=0; $('#nextPage').disabled=state.page>=totalPages-1;
+}
+const _numCache={};
+function columnIsNumeric(col){
+  if(col==='출처파일'||col==='시트') return false;
+  if(_numCache[col]!==undefined && _numCache._stamp===state.merged.rows.length) return _numCache[col];
+  if(_numCache._stamp!==state.merged.rows.length){ for(const k in _numCache) delete _numCache[k]; _numCache._stamp=state.merged.rows.length; }
+  let n=0,t=0;
+  for(const r of state.merged.rows){ const v=r[col]; if(v===null||v===undefined||v==='')continue; t++; if(isNumeric(v))n++; if(t>=50)break; }
+  const res=t>0 && n/t>=0.7; _numCache[col]=res; return res;
+}
+
+/* ---------- 필터 UI ---------- */
+function renderFilters(){
+  const bar=$('#filterBar'); bar.innerHTML='';
+  if(state.filters.length===0){ bar.innerHTML='<span class="cap" style="margin:0">조건이 없습니다. 모든 데이터를 표시합니다.</span>'; return; }
+  const cols=state.merged.columns;
+  state.filters.forEach((f,i)=>{
+    const el=document.createElement('div'); el.className='frow';
+    el.innerHTML=`
+      <select data-f="col" data-i="${i}">${cols.map(c=>`<option ${c===f.col?'selected':''}>${esc(c)}</option>`).join('')}</select>
+      <select data-f="op" data-i="${i}">
+        ${[['contains','포함'],['eq','같음'],['neq','같지않음'],['gt','>'],['gte','≥'],['lt','<'],['lte','≤'],['empty','비어있음'],['notempty','안비어있음']]
+          .map(([v,l])=>`<option value="${v}" ${v===f.op?'selected':''}>${l}</option>`).join('')}
+      </select>
+      <input type="text" data-f="val" data-i="${i}" value="${esc(f.val||'')}" placeholder="값" style="width:120px" ${(f.op==='empty'||f.op==='notempty')?'disabled':''}/>
+      <button class="btn ghost sm" data-f="del" data-i="${i}">✕</button>`;
+    bar.appendChild(el);
+  });
+}
+
+/* ---------- 통계 ---------- */
+function renderStats(){
+  const rows=getRows(); const t=$('#statTable');
+  const cols=state.merged.columns.filter(c=>c!=='출처파일'&&c!=='시트');
+  let h='<thead><tr><th>컬럼</th><th>유형</th><th class="num">채워진 값</th><th class="num">고유</th><th class="num">합계</th><th class="num">평균</th><th class="num">최소</th><th class="num">최대</th></tr></thead><tbody>';
+  cols.forEach(c=>{
+    const vals=rows.map(r=>r[c]).filter(v=>v!==null&&v!==undefined&&v!=='');
+    const uniq=new Set(vals.map(v=>String(v))).size;
+    if(columnIsNumeric(c)){
+      const nums=vals.map(toNum).filter(isFinite);
+      const sum=nums.reduce((a,b)=>a+b,0); const avg=nums.length?sum/nums.length:0;
+      h+=`<tr><td><b>${esc(c)}</b></td><td><span class="pill cols">숫자</span></td><td class="num">${vals.length.toLocaleString()}</td><td class="num">${uniq.toLocaleString()}</td><td class="num">${fmt(Math.round(sum*100)/100)}</td><td class="num">${fmt(Math.round(avg*100)/100)}</td><td class="num">${nums.length?fmt(Math.min(...nums)):''}</td><td class="num">${nums.length?fmt(Math.max(...nums)):''}</td></tr>`;
+    }else{
+      // 최빈값
+      const freq={}; let top='',topN=0; vals.forEach(v=>{const k=String(v);freq[k]=(freq[k]||0)+1;if(freq[k]>topN){topN=freq[k];top=k;}});
+      h+=`<tr><td><b>${esc(c)}</b></td><td><span class="pill">텍스트</span></td><td class="num">${vals.length.toLocaleString()}</td><td class="num">${uniq.toLocaleString()}</td><td colspan="4" style="color:var(--muted)">최빈값: ${esc(top)||'—'} ${topN?'('+topN+'회)':''}</td></tr>`;
+    }
+  });
+  h+='</tbody>'; t.innerHTML=h;
+}
+
+/* ---------- 피벗 빌더 채우기 ---------- */
+function fillPivotBuilder(){
+  const cols=state.merged.columns;
+  $('#pvRows').innerHTML=cols.map(c=>`<label><input type="checkbox" value="${esc(c)}">${esc(c)}</label>`).join('');
+  // 값: 숫자형 컬럼을 기본 체크
+  $('#pvVal').innerHTML=cols.map(c=>`<label><input type="checkbox" value="${esc(c)}" ${columnIsNumeric(c)?'checked':''}>${esc(c)}</label>`).join('');
+}
+
+const AGG_LABEL={sum:'합계',count:'개수',avg:'평균',max:'최대',min:'최소',nunique:'고유개수'};
+// 개수·고유개수는 단위 나눗셈 대상이 아님(금액이 아니므로)
+function unitOf(agg){ if(agg==='count'||agg==='nunique') return {div:1,label:''}; const u=Number($('#pvUnit').value)||1; return {div:u,label:u===1?'':(u===1000?' (천원)':' (백만원)')}; }
+
+/* ---------- 피벗 생성 ---------- */
+function buildPivot(){
+  const rowFields=$$('#pvRows input:checked').map(i=>i.value);
+  const valFields=$$('#pvVal input:checked').map(i=>i.value);
+  const agg=$('#pvAgg').value;
+  if(rowFields.length===0){ toast('행 기준을 1개 이상 선택하세요'); return; }
+  if(valFields.length===0){ toast('값을 1개 이상 선택하세요'); return; }
+  const rows=getRows();
+  const sep=' ∕ ';
+  const map=new Map();  // 행키 -> { 값필드 -> [원본값들] }
+  rows.forEach(r=>{
+    const rk=rowFields.map(f=>String(r[f]??'')).join(sep);
+    if(!map.has(rk)) map.set(rk,{});
+    const cell=map.get(rk);
+    valFields.forEach(vf=>{ (cell[vf]=cell[vf]||[]).push(r[vf]); });
+  });
+  const aggregate=(arr)=>{
+    const nums=arr.map(toNum).filter(isFinite);
+    switch(agg){
+      case 'count': return arr.filter(v=>v!==null&&v!==undefined&&v!=='').length;
+      case 'sum': return nums.reduce((a,b)=>a+b,0);
+      case 'avg': return nums.length?nums.reduce((a,b)=>a+b,0)/nums.length:0;
+      case 'max': return nums.length?Math.max(...nums):0;
+      case 'min': return nums.length?Math.min(...nums):0;
+      case 'nunique': return new Set(arr.map(v=>String(v))).size;
+      default: return 0;
+    }
+  };
+  const result=[];
+  for(const [rk,cell] of map){
+    const obj={__row:rk};
+    valFields.forEach(vf=>{ obj[vf]=aggregate(cell[vf]||[]); });
+    result.push(obj);
+  }
+  // 첫 번째 값 기준 내림차순 정렬
+  result.sort((a,b)=> (b[valFields[0]]||0)-(a[valFields[0]]||0));
+  const totals={}; valFields.forEach(vf=>{ totals[vf]=aggregate(rows.map(r=>r[vf])); });
+  state.pivotResult={ rowFields, valFields, agg, result, totals };
+  renderPivot();
+  $('#btnExportPivot').disabled=false;
+}
+function renderPivot(){
+  const p=state.pivotResult; if(!p) return; const t=$('#pivotTable');
+  const u=unitOf(p.agg);
+  const show=v=> v==null?'':fmt(Math.round((v/u.div)*100)/100);
+  // 머리글: 행필드명 + 각 값 컬럼명(집계방식:컬럼명) — 데이터 값이 아니라 컬럼명이 표시됨
+  let h='<thead><tr><th>'+esc(p.rowFields.join(' / '))+'</th>';
+  p.valFields.forEach(vf=>h+=`<th class="num">${esc(AGG_LABEL[p.agg]+' : '+vf+u.label)}</th>`);
+  h+='</tr></thead><tbody>';
+  p.result.forEach(r=>{
+    h+=`<tr><td><b>${esc(r.__row)}</b></td>`;
+    p.valFields.forEach(vf=>h+=`<td class="num">${show(r[vf])}</td>`);
+    h+='</tr>';
+  });
+  // 총합계행
+  h+=`<tr style="background:#eff6ff;font-weight:700"><td>총합계</td>`;
+  p.valFields.forEach(vf=>h+=`<td class="num">${show(p.totals[vf])}</td>`);
+  h+='</tr></tbody>'; t.innerHTML=h;
+  $('#pivotHint').textContent=`${p.result.length}개 그룹 · 값 ${p.valFields.length}개 · ${AGG_LABEL[p.agg]} 집계${u.label?(' ·'+u.label):''}`;
+}
+
+/* ---------- 내보내기 ---------- */
+function exportRows(rows,cols,filename,sheetName){
+  const data=rows.map(r=>{const o={};cols.forEach(c=>o[c]=r[c]);return o;});
+  const ws=XLSX.utils.json_to_sheet(data,{header:cols});
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,sheetName||'Sheet1');
+  XLSX.writeFile(wb,filename);
+  toast('저장 완료: '+filename);
+}
+
+/* ============================================================
+   이벤트 바인딩
+   ============================================================ */
+// 드롭존
+const drop=$('#drop'), fileInput=$('#fileInput');
+drop.addEventListener('click',()=>fileInput.click());
+drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('hover');});
+drop.addEventListener('dragleave',()=>drop.classList.remove('hover'));
+drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('hover');handleFiles(e.dataTransfer.files);});
+fileInput.addEventListener('change',e=>{handleFiles(e.target.files);fileInput.value='';});
+
+async function handleFiles(list){
+  if(typeof XLSX==='undefined'){ toast('라이브러리 로딩 실패 — 새로고침 해주세요'); return; }
+  const arr=[...list].filter(f=>/\.(xlsx|xls|csv)$/i.test(f.name));
+  if(arr.length===0){ toast('엑셀/CSV 파일만 업로드할 수 있습니다'); return; }
+  for(const f of arr){
+    try{ const parsed=await readFile(f); state.files.push(parsed); }
+    catch(err){ toast('읽기 실패: '+f.name); console.error(err); }
+  }
+  renderFiles(); toast(arr.length+'개 파일 인식 완료');
+}
+
+// 파일 목록 내 동작 (제거/포함/헤더행)
+$('#fileList').addEventListener('click',e=>{
+  const del=e.target.dataset.del;
+  if(del){ state.files=state.files.filter(f=>f.id!==del); renderFiles(); }
+});
+$('#fileList').addEventListener('change',e=>{
+  const inc=e.target.dataset.inc, hdr=e.target.dataset.hdr;
+  if(inc){ const [fid,si]=inc.split(':'); const f=state.files.find(x=>x.id===fid); f.sheets[+si].included=e.target.checked; }
+  if(hdr){ const [fid,si]=hdr.split(':'); const f=state.files.find(x=>x.id===fid); f.sheets[+si].headerRow=+e.target.value; renderFiles(); }
+});
+
+$('#btnClear').addEventListener('click',()=>{ state.files=[]; state.merged={columns:[],rows:[]}; renderFiles(); $('#tabMerge').disabled=true; $('#tabPivot').disabled=true; $('#tabFill').disabled=true; $('#cntRows').textContent='0'; switchTab('upload'); toast('초기화되었습니다'); });
+
+$('#btnBuild').addEventListener('click',()=>{
+  buildMerged(); renderFilters(); renderMerge(); renderStats(); fillPivotBuilder();
+  switchTab('merge'); toast('취합 완료! '+state.merged.rows.length.toLocaleString()+'행');
+});
+
+// 탭
+$$('.tab').forEach(t=>t.addEventListener('click',()=>{ if(t.disabled) return; switchTab(t.dataset.tab); }));
+function switchTab(name){
+  $$('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===name));
+  $$('.panel').forEach(p=>p.classList.toggle('active',p.id==='panel-'+name));
+  if(name==='merge'){ renderMerge(); }
+  if(name==='pivot'){ renderStats(); fillPivotBuilder(); }
+  if(name==='fill'){ $('#fillNeedMerge').style.display=state.merged.rows.length?'none':'block'; if(state.template) renderMaps(); }
+}
+
+// 필터
+$('#btnAddFilter').addEventListener('click',()=>{ state.filters.push({col:state.merged.columns[0],op:'contains',val:''}); renderFilters(); });
+$('#filterBar').addEventListener('input',e=>{
+  const k=e.target.dataset.f, i=+e.target.dataset.i; if(k===undefined) return;
+  if(k==='del') return;
+  state.filters[i][k]=e.target.value; renderFilters(); refreshData();
+});
+$('#filterBar').addEventListener('click',e=>{
+  if(e.target.dataset.f==='del'){ state.filters.splice(+e.target.dataset.i,1); renderFilters(); refreshData(); }
+});
+function refreshData(){ state.page=0; renderMerge(); renderStats(); }
+
+$('#searchBox').addEventListener('input',()=>{ state.page=0; renderMerge(); });
+
+// 컬럼 표시 토글
+$('#btnCols').addEventListener('click',()=>{
+  const box=$('#colToggle');
+  if(box.style.display==='none'){
+    box.style.display='block';
+    box.innerHTML='<div class="row" style="gap:14px">'+state.merged.columns.map(c=>
+      `<label class="fld" style="color:var(--ink)"><input type="checkbox" data-col="${esc(c)}" ${state.hiddenCols.has(c)?'':'checked'}> ${esc(c)}</label>`).join('')+'</div>';
+  } else box.style.display='none';
+});
+$('#colToggle').addEventListener('change',e=>{
+  const c=e.target.dataset.col; if(!c) return;
+  if(e.target.checked) state.hiddenCols.delete(c); else state.hiddenCols.add(c);
+  renderMerge();
+});
+
+// 페이지
+$('#prevPage').addEventListener('click',()=>{ if(state.page>0){state.page--;renderMerge();} });
+$('#nextPage').addEventListener('click',()=>{ state.page++; renderMerge(); });
+
+// 내보내기
+$('#btnExportMerge').addEventListener('click',()=>{ const cols=state.merged.columns.filter(c=>!state.hiddenCols.has(c)); exportRows(getRows(),cols,'취합본_'+stamp()+'.xlsx','취합데이터'); });
+$('#btnExportCsv').addEventListener('click',()=>{
+  const cols=state.merged.columns.filter(c=>!state.hiddenCols.has(c)); const rows=getRows();
+  const ws=XLSX.utils.json_to_sheet(rows.map(r=>{const o={};cols.forEach(c=>o[c]=r[c]);return o;}),{header:cols});
+  const csv=XLSX.utils.sheet_to_csv(ws); const blob=new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='취합본_'+stamp()+'.csv'; a.click(); toast('CSV 저장 완료');
+});
+function stamp(){ const d=new Date(); const p=n=>String(n).padStart(2,'0'); return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`; }
+
+// 계산 컬럼
+$('#btnCalc').addEventListener('click',()=>{
+  const name=$('#calcName').value.trim(), expr=$('#calcExpr').value.trim();
+  if(!name||!expr){ toast('컬럼 이름과 수식을 입력하세요'); return; }
+  if(/[^0-9+\-*/%.()\[\]\s,a-zA-Z_가-힣.]/.test(expr.replace(/\[[^\]]*\]/g,''))){ }
+  let count=0;
+  try{
+    state.merged.rows.forEach(row=>{
+      let js=expr.replace(/\[([^\]]+)\]/g,(m,nm)=>{ const v=toNum(row[nm.trim()]); return isFinite(v)?'('+v+')':'(0)'; });
+      if(/[^0-9+\-*/%.()\s,A-Za-z_]/.test(js)) throw new Error('지원하지 않는 문자');
+      const val=Function('Math','"use strict";return ('+js+')')(Math);
+      row[name]=(typeof val==='number'&&isFinite(val))?Math.round(val*10000)/10000:null;
+      if(row[name]!=null)count++;
+    });
+    if(!state.merged.columns.includes(name)) state.merged.columns.push(name);
+    for(const k in _numCache) delete _numCache[k]; _numCache._stamp=-1;
+    renderStats(); fillPivotBuilder();
+    $('#calcName').value=''; $('#calcExpr').value='';
+    toast(`‘${name}’ 컬럼 생성 (${count}개 계산됨)`);
+  }catch(err){ toast('수식 오류: 컬럼명과 연산자를 확인하세요'); console.error(err); }
+});
+
+// 피벗
+$('#btnPivot').addEventListener('click',buildPivot);
+// 표시 단위를 바꾸면 즉시 다시 그림 (재집계 불필요)
+$('#pvUnit').addEventListener('change',()=>{ if(state.pivotResult) renderPivot(); });
+$('#btnExportPivot').addEventListener('click',()=>{
+  const p=state.pivotResult; if(!p) return;
+  const u=unitOf(p.agg); const rowHeader=p.rowFields.join(' / ');
+  const conv=v=> v==null?null:Math.round((v/u.div)*100)/100;
+  const data=p.result.map(r=>{ const o={[rowHeader]:r.__row}; p.valFields.forEach(vf=>o[AGG_LABEL[p.agg]+' : '+vf+u.label]=conv(r[vf])); return o; });
+  const totalRow={[rowHeader]:'총합계'}; p.valFields.forEach(vf=>totalRow[AGG_LABEL[p.agg]+' : '+vf+u.label]=conv(p.totals[vf])); data.push(totalRow);
+  const ws=XLSX.utils.json_to_sheet(data); const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'피벗');
+  XLSX.writeFile(wb,'피벗결과_'+stamp()+'.xlsx'); toast('피벗 결과 저장 완료');
+});
+
+/* ============================================================
+   ④ 서식 채우기 (ExcelJS — 디자인 유지)
+   ============================================================ */
+const FILL_AGG={sum:'합계',avg:'평균',count:'개수',max:'최대',min:'최소',nunique:'고유개수'};
+function colLetter(n){ let s=''; while(n>0){ const m=(n-1)%26; s=String.fromCharCode(65+m)+s; n=Math.floor((n-1)/26);} return s; }
+function cellText(v){
+  if(v===null||v===undefined) return '';
+  if(typeof v==='object'){
+    if(v.richText) return v.richText.map(t=>t.text).join('');
+    if(v.result!==undefined&&v.result!==null) return String(v.result);
+    if(v.formula!==undefined) return '='+v.formula;
+    if(v.text!==undefined) return v.text;
+    if(v.hyperlink) return v.text||v.hyperlink;
+    if(v instanceof Date) return v.toLocaleDateString('ko-KR');
+    return '';
+  }
+  return String(v);
+}
+const tplDrop=$('#tplDrop'), tplInput=$('#tplInput');
+tplDrop.addEventListener('click',()=>tplInput.click());
+tplDrop.addEventListener('dragover',e=>{e.preventDefault();tplDrop.classList.add('hover');});
+tplDrop.addEventListener('dragleave',()=>tplDrop.classList.remove('hover'));
+tplDrop.addEventListener('drop',e=>{e.preventDefault();tplDrop.classList.remove('hover'); if(e.dataTransfer.files[0]) handleTemplate(e.dataTransfer.files[0]);});
+tplInput.addEventListener('change',e=>{ if(e.target.files[0]) handleTemplate(e.target.files[0]); tplInput.value=''; });
+
+async function handleTemplate(file){
+  if(typeof ExcelJS==='undefined'){ toast('서식 라이브러리 로딩 실패 — 새로고침 해주세요'); return; }
+  if(!/\.xlsx$/i.test(file.name)){ toast('서식은 .xlsx 파일만 가능합니다'); return; }
+  $('#tplStatus').textContent='서식을 읽는 중…';
+  try{
+    const buffer=await file.arrayBuffer();
+    const wb=new ExcelJS.Workbook(); await wb.xlsx.load(buffer.slice(0));
+    const sheets=wb.worksheets.map(ws=>{
+      // rowCount/columnCount = 사용된 최대 범위(빈 행 포함). actualRowCount는 값 있는 행의 '개수'라 중간 빈 행이 있으면 잘림.
+      const rc=Math.min(Math.max(ws.rowCount||1,1),80);
+      const cc=Math.min(Math.max(ws.columnCount||1,1),30);
+      const grid=[];
+      for(let r=1;r<=rc;r++){ const row=[]; for(let c=1;c<=cc;c++){ row.push(cellText(ws.getCell(r,c).value)); } grid.push(row); }
+      return { name:ws.name, grid, rows:rc, cols:cc };
+    });
+    state.template={ name:file.name, buffer, sheets };
+    state.maps=[];
+    $('#tplSheetSel').innerHTML=sheets.map((s,i)=>`<option value="${i}">${esc(s.name)}</option>`).join('');
+    $('#tplStatus').innerHTML=`✅ <b>${esc(file.name)}</b> · 시트 ${sheets.length}개 인식됨`;
+    $('#tplMapCard').style.display='block';
+    $('#fillNeedMerge').style.display=state.merged.rows.length?'none':'block';
+    addMap();
+    renderTemplatePreview(); renderMaps();
+    toast('서식 인식 완료 — 채울 값을 지정하세요');
+  }catch(err){ console.error(err); $('#tplStatus').textContent='읽기 실패 — 올바른 .xlsx 파일인지 확인하세요'; toast('서식 읽기 실패'); }
+}
+
+function curSheetIdx(){ return +($('#tplSheetSel').value||0); }
+function valueColumns(){ return state.merged.columns.filter(c=>c!=='출처파일'&&c!=='시트'); }
+
+function renderTemplatePreview(){
+  if(!state.template) return;
+  const s=state.template.sheets[curSheetIdx()]; if(!s) return;
+  $('#previewMeta').textContent=`(${s.name} · ${s.rows}×${s.cols} 표시)`;
+  const tgt=new Set(state.maps.filter(m=>m.sheetIdx===curSheetIdx()&&m.cell).map(m=>m.cell.toUpperCase()));
+  let h='<thead><tr><th class="addr"></th>';
+  for(let c=1;c<=s.cols;c++) h+=`<th class="addr">${colLetter(c)}</th>`;
+  h+='</tr></thead><tbody>';
+  s.grid.forEach((row,ri)=>{
+    h+=`<tr><td class="addr">${ri+1}</td>`;
+    for(let c=1;c<=s.cols;c++){ const addr=colLetter(c)+(ri+1); h+=`<td class="${tgt.has(addr)?'tgt':''}">${esc(row[c-1]||'')}</td>`; }
+    h+='</tr>';
+  });
+  h+='</tbody>'; $('#tplPreview').innerHTML=h;
+}
+
+function addMap(){
+  const cols=valueColumns(); const def=cols.find(c=>columnIsNumeric(c))||cols[0]||'';
+  state.maps.push({ sheetIdx:curSheetIdx(), cell:'', agg:'sum', col:def });
+  renderMaps(); renderTemplatePreview();
+}
+function computeMapValue(m){
+  const rows=getRows();
+  if(m.col==='__count__') return rows.length;
+  const vals=rows.map(r=>r[m.col]);
+  const nums=vals.map(toNum).filter(isFinite);
+  const round=x=>Math.round((x||0)*100)/100;
+  switch(m.agg){
+    case 'sum': return round(nums.reduce((a,b)=>a+b,0));
+    case 'avg': return nums.length?round(nums.reduce((a,b)=>a+b,0)/nums.length):0;
+    case 'count': return vals.filter(v=>v!==null&&v!==undefined&&v!=='').length;
+    case 'max': return nums.length?Math.max(...nums):0;
+    case 'min': return nums.length?Math.min(...nums):0;
+    case 'nunique': return new Set(vals.filter(v=>v!==null&&v!==undefined&&v!=='').map(String)).size;
+    default: return 0;
+  }
+}
+function renderMaps(){
+  const list=$('#mapList'); if(!state.template){ list.innerHTML=''; return; }
+  const sheets=state.template.sheets; const cols=valueColumns(); const hasData=state.merged.rows.length>0;
+  list.innerHTML='';
+  if(state.maps.length===0){ list.innerHTML='<div class="cap" style="margin:0">‘+ 채울 값 추가’로 시작하세요.</div>'; }
+  state.maps.forEach((m,i)=>{
+    const el=document.createElement('div'); el.className='maprow';
+    const sheetOpts=sheets.map((s,si)=>`<option value="${si}" ${si===m.sheetIdx?'selected':''}>${esc(s.name)}</option>`).join('');
+    const aggOpts=Object.entries(FILL_AGG).map(([v,l])=>`<option value="${v}" ${v===m.agg?'selected':''}>${l}</option>`).join('');
+    const colOpts=`<option value="__count__" ${m.col==='__count__'?'selected':''}>(전체 행 수)</option>`+
+      cols.map(c=>`<option value="${esc(c)}" ${c===m.col?'selected':''}>${esc(c)}${columnIsNumeric(c)?'':' (텍스트)'}</option>`).join('');
+    const isCount=m.col==='__count__';
+    const res=hasData?computeMapValue(m):null;
+    el.innerHTML=`
+      <select data-m="sheetIdx" data-i="${i}" title="시트">${sheetOpts}</select>
+      <input class="cell" type="text" data-m="cell" data-i="${i}" value="${esc(m.cell||'')}" placeholder="셀(C5)" title="셀 주소"/>
+      <span class="eq">←</span>
+      <select data-m="agg" data-i="${i}" title="집계" ${isCount?'disabled':''}>${aggOpts}</select>
+      <select data-m="col" data-i="${i}" title="대상 컬럼" style="max-width:170px">${colOpts}</select>
+      <span class="eq">=</span>
+      <span class="res">${hasData?esc(fmt(res)):'—'}</span>
+      <button class="btn ghost sm" data-m="del" data-i="${i}" title="삭제">✕</button>`;
+    list.appendChild(el);
+  });
+  $('#fillHint').textContent = hasData? `${state.maps.filter(m=>m.cell).length}개 셀에 값이 채워집니다.` : '② 취합을 먼저 완료하세요.';
+}
+// 셀 주소 입력(타이핑) → 미리보기 하이라이트 + 안내 문구 즉시 갱신 (입력 포커스 유지 위해 renderMaps는 호출하지 않음)
+$('#mapList').addEventListener('input',e=>{
+  if(e.target.dataset.m==='cell'){
+    state.maps[+e.target.dataset.i].cell=e.target.value;
+    renderTemplatePreview();
+    $('#fillHint').textContent = state.merged.rows.length? `${state.maps.filter(m=>m.cell).length}개 셀에 값이 채워집니다.` : '② 취합을 먼저 완료하세요.';
+  }
+});
+// 시트/집계/컬럼 변경
+$('#mapList').addEventListener('change',e=>{
+  const k=e.target.dataset.m, i=+e.target.dataset.i; if(!k||k==='del'||k==='cell') return;
+  state.maps[i][k] = (k==='sheetIdx')? +e.target.value : e.target.value;
+  renderMaps(); renderTemplatePreview();
+});
+$('#mapList').addEventListener('click',e=>{
+  if(e.target.dataset.m==='del'){ state.maps.splice(+e.target.dataset.i,1); renderMaps(); renderTemplatePreview(); }
+});
+$('#btnAddMap').addEventListener('click',addMap);
+$('#tplSheetSel').addEventListener('change',renderTemplatePreview);
+
+async function fillDownload(){
+  if(!state.template){ toast('서식을 먼저 올리세요'); return; }
+  if(!state.merged.rows.length){ toast('② 취합을 먼저 완료하세요'); return; }
+  const valid=state.maps.filter(m=>m.cell && /^[A-Za-z]{1,3}[0-9]+$/.test(m.cell.trim()));
+  if(valid.length===0){ toast('채울 셀 주소(예: C5)를 입력하세요'); return; }
+  try{
+    const wb=new ExcelJS.Workbook(); await wb.xlsx.load(state.template.buffer.slice(0));
+    valid.forEach(m=>{
+      const ws=wb.worksheets[m.sheetIdx]||wb.worksheets[0]; if(!ws) return;
+      ws.getCell(m.cell.trim().toUpperCase()).value = computeMapValue(m);
+    });
+    const out=await wb.xlsx.writeBuffer();
+    const blob=new Blob([out],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+    a.download=state.template.name.replace(/\.xlsx$/i,'')+'_값채움_'+stamp()+'.xlsx'; a.click();
+    toast(`${valid.length}개 셀에 값을 채워 다운로드했습니다`);
+  }catch(err){ console.error(err); toast('다운로드 실패 — 콘솔을 확인하세요'); }
+}
+$('#btnFillDownload').addEventListener('click',fillDownload);
+
+// 샘플 서식(디자인 적용된 예시) 생성
+$('#btnSampleTpl').addEventListener('click',async()=>{
+  if(typeof ExcelJS==='undefined'){ toast('라이브러리 로딩 실패'); return; }
+  const wb=new ExcelJS.Workbook(); const ws=wb.addWorksheet('매출요약');
+  ws.columns=[{width:20},{width:22},{width:16}];
+  ws.mergeCells('A1:C1'); const t=ws.getCell('A1');
+  t.value='2026 상반기 매출 요약 보고서';
+  t.font={bold:true,size:16,color:{argb:'FFFFFFFF'}};
+  t.alignment={horizontal:'center',vertical:'middle'};
+  t.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF2563EB'}};
+  ws.getRow(1).height=30;
+  ['A3','B3','C3'].forEach((a,i)=>{ const c=ws.getCell(a); c.value=['항목','값','비고'][i]; c.font={bold:true}; c.alignment={horizontal:'center'}; c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFEFF6FF'}}; });
+  ['총 매출 합계','평균 단가','거래 건수'].forEach((label,i)=>{ const c=ws.getCell('A'+(4+i)); c.value=label; c.font={bold:true}; });
+  for(let r=3;r<=6;r++) for(let c=1;c<=3;c++){ ws.getCell(r,c).border={top:{style:'thin'},left:{style:'thin'},bottom:{style:'thin'},right:{style:'thin'}}; }
+  ws.getCell('B4').numFmt='#,##0'; ws.getCell('B5').numFmt='#,##0'; ws.getCell('B6').numFmt='#,##0';
+  const buf=await wb.xlsx.writeBuffer();
+  const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='샘플서식_매출요약.xlsx'; a.click();
+  toast('샘플 서식을 내려받았습니다 → 위에 다시 올려서 B4·B5·B6에 값을 채워보세요');
+});
+
+/* ---------- 샘플 데이터 ---------- */
+$('#btnSample').addEventListener('click',()=>{
+  const teams=[
+    {dept:'영업1팀',region:'서울',prod:['노트북','모니터','키보드']},
+    {dept:'영업2팀',region:'부산',prod:['마우스','노트북','도킹스테이션']},
+    {dept:'영업3팀',region:'대전',prod:['모니터','키보드','웹캠']},
+  ];
+  let seed=7; const rnd=()=>{ seed=(seed*9301+49297)%233280; return seed/233280; };
+  teams.forEach((tm,idx)=>{
+    const header=['주문일자','거래처','품목','단가','수량','담당자'];
+    const aoa=[[`${tm.dept} 월간 판매현황`],[],header];
+    const names=['김민준','이서연','박도윤','최지우','정하준'];
+    const clients=['가나상사','대한물산','서울테크','한빛유통','미래상사','우리기업'];
+    const n=8+Math.floor(rnd()*6);
+    for(let i=0;i<n;i++){
+      const month=String(1+Math.floor(rnd()*6)).padStart(2,'0'); const day=String(1+Math.floor(rnd()*27)).padStart(2,'0');
+      aoa.push([`2026-${month}-${day}`, clients[Math.floor(rnd()*clients.length)], tm.prod[Math.floor(rnd()*tm.prod.length)],
+        (5+Math.floor(rnd()*40))*10000, 1+Math.floor(rnd()*20), names[Math.floor(rnd()*names.length)] ]);
+    }
+    state.files.push({ id:'f'+(uid++), name:`${tm.dept}_판매현황_2026상반기.xlsx`, sheets:[{ name:tm.region, aoa, headerRow:2, included:true }] });
+  });
+  renderFiles(); toast('샘플 3개 부서 데이터를 불러왔습니다 → ‘취합하기’를 눌러보세요');
+  $('#emptyNote').style.display='none';
+});
+
+renderFiles();
+</script>
+</body>
+</html>
