@@ -6,7 +6,7 @@
 
 ## 🔗 바로 사용하기
 
-**👉 [취합마스터 실행하기](https://yj370307.github.io/취합마스터/)**
+**👉 [취합마스터 실행하기](https://yj370307.github.io/chwihap-master/)**
 
 링크를 열면 바로 사용할 수 있습니다. (설치 불필요)
 
@@ -44,8 +44,8 @@
 별도 설치가 필요 없습니다. 저장소를 받은 뒤 `index.html`을 브라우저로 열면 됩니다.
 
 ```bash
-git clone https://github.com/yj370307/취합마스터.git
-cd 취합마스터
+git clone https://github.com/yj370307/chwihap-master.git
+cd chwihap-master
 # index.html 을 더블클릭하거나, 간단한 로컬 서버로 실행
 python -m http.server 8000   # http://localhost:8000
 ```
